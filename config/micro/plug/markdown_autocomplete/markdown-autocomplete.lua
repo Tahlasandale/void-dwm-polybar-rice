@@ -122,6 +122,7 @@ end
 local patterns = {
     { trigger = "**", insert = "****", description = "Bold text", cursorOffset = 2, skipIfNext = "**", parityCheck = true, option = "enableFormatting" },
     { trigger = "~~", insert = "~~~~", description = "Strikethrough", cursorOffset = 2, skipIfNext = "~~", parityCheck = true, option = "enableFormatting" },
+    { trigger = "$", insert = "$$", description = "Inline math", cursorOffset = 1, skipIfNext = "$", parityCheck = true, option = "enableFormatting" },
     { trigger = "![", insert = "![]()", description = "Image", cursorOffset = 3, option = "enableFormatting" },
     { trigger = "`", insert = "``", description = "Inline code", cursorOffset = 1, skipIfNext = "`", onlyInlineContext = true, option = "enableFormatting" },
     { trigger = "- [", insert = "- [ ] ", description = "Checklist", cursorOffset = 0, requireLineStart = true, option = "enableChecklists" },
@@ -259,6 +260,16 @@ local function detectPattern(bp)
         end
     end
 
+    -- Typing a second "$" inside "$|$" at the start of a line upgrades to a display math block "$$\n\n$$"
+    if isMarkdownFile(bp) and getOption("enableFormatting") then
+        if column >= 2 and chars[column] == "$" and chars[column - 1] == "$" and chars[column + 1] == "$" then
+            local beforeDollars = runeSub(chars, 1, column - 2)
+            if beforeDollars:match("^%s*$") then
+                return { insert = "$$\n\n$$", cursorOffset = 3, deleteRight = 1 }, 2
+            end
+        end
+    end
+
     for _, pattern in ipairs(activePatterns) do
         if not pattern.option or getOption(pattern.option) then
             local triggerLen = #pattern.trigger
@@ -283,6 +294,9 @@ end
 local function insertCompletion(bp, pattern, triggerLen)
     for _ = 1, triggerLen do
         bp:Backspace()
+    end
+    for _ = 1, (pattern.deleteRight or 0) do
+        bp:Delete()
     end
     bp.Buf:Insert(cursorLoc(bp), pattern.insert)
     local offset = pattern.cursorOffset or 0

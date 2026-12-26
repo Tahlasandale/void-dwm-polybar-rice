@@ -1,6 +1,8 @@
 {
     "Alt-/": "lua:comment.comment",
+    "Alt-b": "lua:initlua.toggleBold",
     "Alt-d": "command:lsp goto-definition",
+    "Alt-i": "lua:initlua.toggleItalic",
     "Alt-k": "command:lsp hover",
     "Alt-l": "command:lsp format",
     "Alt-n": "command:lsp rename",

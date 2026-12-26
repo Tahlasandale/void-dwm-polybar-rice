@@ -1,1 +1,4 @@
 theme = "terminal"
+
+[editor]
+auto_save = true

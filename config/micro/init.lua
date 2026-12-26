@@ -146,3 +146,47 @@ function wordcount(b)
     local chars = utf8.RuneCountInString(text)
     return string.format("%d mots, %d car.", words, chars)
 end
+
+local function toggleWrap(bp, marker)
+    local cur = bp.Cursor
+    if cur:HasSelection() then
+        local sel = util.String(cur:GetSelection())
+        local mlen = #marker
+        local replacement
+        if #sel >= mlen * 2 and sel:sub(1, mlen) == marker and sel:sub(-mlen) == marker then
+            replacement = sel:sub(mlen + 1, -mlen - 1)
+        else
+            replacement = marker .. sel .. marker
+        end
+        local startLoc = -cur.CurSelection[1]
+        local endLoc = -cur.CurSelection[2]
+        if startLoc:GreaterThan(endLoc) then
+            startLoc, endLoc = endLoc, startLoc
+        end
+        cur:ResetSelection()
+        bp.Buf:Replace(startLoc, endLoc, replacement)
+    else
+        bp.Buf:Insert(-cur.Loc, marker .. marker)
+        for _ = 1, #marker do
+            cur:Left()
+        end
+    end
+end
+
+function toggleBold(bp)
+    local ft = bp.Buf:FileType()
+    if ft == "typst" then
+        toggleWrap(bp, "*")
+    else
+        toggleWrap(bp, "**")
+    end
+end
+
+function toggleItalic(bp)
+    local ft = bp.Buf:FileType()
+    if ft == "typst" then
+        toggleWrap(bp, "_")
+    else
+        toggleWrap(bp, "*")
+    end
+end

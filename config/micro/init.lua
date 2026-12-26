@@ -71,6 +71,29 @@ function init()
     micro.SetStatusInfoFn("initlua.wordcount")
 end
 
+local function utf8Prefix(s, runeCount)
+    if runeCount <= 0 then
+        return ""
+    end
+    local i = 1
+    local len = #s
+    local count = 0
+    while i <= len and count < runeCount do
+        local b = string.byte(s, i)
+        if b < 0x80 then
+            i = i + 1
+        elseif b < 0xE0 then
+            i = i + 2
+        elseif b < 0xF0 then
+            i = i + 3
+        else
+            i = i + 4
+        end
+        count = count + 1
+    end
+    return string.sub(s, 1, i - 1)
+end
+
 function smartTab(bp)
     if bp.Cursor:HasSelection() then
         bp:IndentSelection()
@@ -80,7 +103,7 @@ function smartTab(bp)
     local cursor = bp.Cursor
     local line = bp.Buf:Line(cursor.Y)
     local col = cursor.X
-    local textBefore = string.sub(line, 1, col)
+    local textBefore = utf8Prefix(line, col)
 
     if textBefore:match("^%s*$") then
         bp:InsertTab()
@@ -93,7 +116,9 @@ function smartTab(bp)
     end
 
     local ft = bp.Buf:FileType()
-    if ft == "typst" then
+    if ft == "markdown" or ft == "md" then
+        bp:InsertTab()
+    elseif ft == "typst" then
         local wordbytes, _ = bp.Buf:GetWord()
         local stem = util.String(wordbytes)
 

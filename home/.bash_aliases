@@ -22,6 +22,7 @@ cd_to_dir() {
                         --exclude node_modules --exclude target \
                         . "$HOME" \
                   | fzf --height 50% --reverse \
+                        --query "$*" --select-1 --exit-0 \
                         --preview 'eza --tree --level=2 --color=always --icons=auto --group-directories-first {}')
     # Echap ou liste vide -> on ne bouge pas
     [ -n "$selected_dir" ] && cd "$selected_dir"

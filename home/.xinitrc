@@ -52,8 +52,13 @@ if [ -x "$HOME/.config/polybar/launch.sh" ]; then
     "$HOME/.config/polybar/launch.sh" &
 fi
 
+# Restauration des reglages de pointeurs (trackball / trackpad) via xptr-tui
+if command -v xptr-tui >/dev/null 2>&1; then
+    xptr-tui --apply >/dev/null 2>&1 &
+fi
+
 # Lancement de dwm dans une session D-Bus
 libinput-gestures &
 clipmenud &
 sxhkd &
-exec dbus-run-session sh -c 'dbus-update-activation-environment --all; dunst & battery-notify.sh & exec dwm'
+exec dbus-run-session sh -c 'dbus-update-activation-environment --all; dunst & battery-notify.sh & captive-portal-watch.sh & exec dwm'

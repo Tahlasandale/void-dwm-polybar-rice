@@ -1,0 +1,42 @@
+# Configuration pomo (50/10, police rebel, notifications + sons PipeWire)
+onSessionEnd: "start"
+
+asciiArt:
+  enabled: true
+  font: rebel
+  color: "#89b4fa"
+
+work:
+  duration: 50m
+  title: Work session
+  notification:
+    enabled: true
+    urgent: true
+    title: "Session terminée (50m)"
+    message: "Temps de faire une pause de 10 min."
+  then:
+    - [pw-play, /home/bison/.config/pomo/work-done.wav]
+
+break:
+  duration: 10m
+  title: Pause
+  notification:
+    enabled: true
+    urgent: true
+    title: "Pause terminée (10m)"
+    message: "C'est reparti pour 50 min !"
+  then:
+    - [pw-play, /home/bison/.config/pomo/break-done.wav]
+
+longBreak:
+  enabled: true
+  after: 4
+  duration: 20m
+  title: Grande pause
+  notification:
+    enabled: true
+    urgent: true
+    title: "Grande pause terminée (20m)"
+    message: "Prêt pour un nouveau cycle ?"
+  then:
+    - [pw-play, /home/bison/.config/pomo/break-done.wav]

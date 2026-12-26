@@ -1,7 +1,7 @@
 -- Markdown Autocomplete Plugin for Micro Editor
--- Provides intelligent autocompletion for Markdown syntax
+-- Provides intelligent autocompletion for Markdown syntax (UTF-8 rune-safe)
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 
 local micro = import("micro")
 local buffer = import("micro/buffer")
@@ -71,23 +71,68 @@ local function cursorLoc(bp)
     return -bp.Cursor.Loc
 end
 
--- Order matters: detectPattern returns the first match, so a longer trigger must
--- come before any shorter trigger it contains ("![", before "[", "- [" before "[").
--- The code fence is not part of this table: it is triggered by a run of three or
--- more backticks, which is detected separately (see backtickRun).
+-- UTF-8 rune helpers (Micro's cursor.X is 0-based in runes, while Lua string.sub uses bytes)
+local function utf8Chars(s)
+    local chars = {}
+    local i = 1
+    local len = #s
+    while i <= len do
+        local b = string.byte(s, i)
+        local step = 1
+        if b < 0x80 then
+            step = 1
+        elseif b < 0xE0 then
+            step = 2
+        elseif b < 0xF0 then
+            step = 3
+        else
+            step = 4
+        end
+        chars[#chars + 1] = string.sub(s, i, i + step - 1)
+        i = i + step
+    end
+    return chars
+end
+
+-- 1-based inclusive rune slice
+local function runeSub(chars, startIdx, endIdx)
+    local n = #chars
+    if startIdx < 1 then startIdx = 1 end
+    if endIdx > n then endIdx = n end
+    if startIdx > endIdx then return "" end
+    return table.concat(chars, "", startIdx, endIdx)
+end
+
+local function countOccurrences(str, needle)
+    if needle == "" then return 0 end
+    local count = 0
+    local pos = 1
+    while true do
+        local found = string.find(str, needle, pos, true)
+        if not found then break end
+        count = count + 1
+        pos = found + #needle
+    end
+    return count
+end
+
+-- Order matters: longer triggers first.
+-- Bare "[" is intentionally NOT here so Obsidian [[wikilinks]], [0], and [^1]
+-- work cleanly via autoPairs ("[" -> "[]").
 local patterns = {
-    { trigger = "**", insert = "****", description = "Bold text", cursorOffset = 2, skipIfNext = "**", skipIfOpenedBefore = true, option = "enableFormatting" },
-    { trigger = "~~", insert = "~~~~", description = "Strikethrough", cursorOffset = 2, skipIfNext = "~~", skipIfOpenedBefore = true, option = "enableFormatting" },
+    { trigger = "**", insert = "****", description = "Bold text", cursorOffset = 2, skipIfNext = "**", parityCheck = true, option = "enableFormatting" },
+    { trigger = "~~", insert = "~~~~", description = "Strikethrough", cursorOffset = 2, skipIfNext = "~~", parityCheck = true, option = "enableFormatting" },
     { trigger = "![", insert = "![]()", description = "Image", cursorOffset = 3, option = "enableFormatting" },
     { trigger = "`", insert = "``", description = "Inline code", cursorOffset = 1, skipIfNext = "`", onlyInlineContext = true, option = "enableFormatting" },
-    { trigger = "- [", insert = "- [ ] ", description = "Checklist", cursorOffset = 0, option = "enableChecklists" },
-    { trigger = "[", insert = "[]()", description = "Link", cursorOffset = 3, option = "enableFormatting" }
+    { trigger = "- [", insert = "- [ ] ", description = "Checklist", cursorOffset = 0, requireLineStart = true, option = "enableChecklists" },
+    { trigger = "* [", insert = "* [ ] ", description = "Checklist", cursorOffset = 0, requireLineStart = true, option = "enableChecklists" },
+    { trigger = "+ [", insert = "+ [ ] ", description = "Checklist", cursorOffset = 0, requireLineStart = true, option = "enableChecklists" },
 }
 
 local typstPatterns = {
-    { trigger = "**", insert = "**", description = "Bold text", cursorOffset = 1, skipIfNext = "*", skipIfOpenedBefore = true, option = "enableFormatting" },
-    { trigger = "__", insert = "__", description = "Italic text", cursorOffset = 1, skipIfNext = "_", skipIfOpenedBefore = true, option = "enableFormatting" },
-    { trigger = "$", insert = "$$", description = "Math formula", cursorOffset = 1, skipIfNext = "$", option = "enableFormatting" },
+    { trigger = "**", insert = "**", description = "Bold text", cursorOffset = 1, skipIfNext = "*", parityCheck = true, option = "enableFormatting" },
+    { trigger = "__", insert = "__", description = "Italic text", cursorOffset = 1, skipIfNext = "_", parityCheck = true, option = "enableFormatting" },
+    { trigger = "$", insert = "$$", description = "Math formula", cursorOffset = 1, skipIfNext = "$", parityCheck = true, option = "enableFormatting" },
     { trigger = "`", insert = "``", description = "Inline code", cursorOffset = 1, skipIfNext = "`", onlyInlineContext = true, option = "enableFormatting" }
 }
 
@@ -125,71 +170,60 @@ local function isTypstFile(bp)
 end
 
 local function isListSupportedFile(bp)
-    local ft = bp.Buf:FileType()
-    if ft == "markdown" or ft == "md" or ft == "typst" then
-        return true
-    end
-    local name = bp.Buf:GetName()
-    if name and (name:match("%.md$") or name:match("%.markdown$") or name:match("%.typ$")) then
-        return true
-    end
-    return false
+    return isMarkdownFile(bp) or isTypstFile(bp)
 end
 
--- Returns false to expand the snippet, true to ignore the trigger, or "close" when
--- the trigger is the closing delimiter of a pair that was already expanded (the
--- typed characters are then removed instead).
-local function shouldSkipCompletion(bp, pattern, triggerLen)
-    local cursor = bp.Cursor
-    local line = bp.Buf:Line(cursor.Y)
-    local column = cursor.X
+-- Returns false to expand the snippet, true to ignore the trigger (keep typed text),
+-- or "close" when the closing delimiter already exists right after the cursor
+-- (typed duplicate is deleted and cursor steps over the existing delimiter).
+local function shouldSkipCompletion(chars, column, pattern, triggerLen)
     if pattern.skipIfNext then
-        local ahead = string.sub(line, column + 1, column + #pattern.skipIfNext)
+        local skipLen = #pattern.skipIfNext
+        local ahead = runeSub(chars, column + 1, column + skipLen)
         if ahead == pattern.skipIfNext then
-            -- The closing delimiter is already there: what was typed is redundant.
             return "close"
         end
     end
-    -- Symmetric delimiters ("**", "~~", "`") are only expanded once per line: a
-    -- later run is a closing delimiter that the user typed, not a new pair. Without
-    -- this, typing "**bold**" turns into "**bold****".
-    if pattern.skipIfOpenedBefore then
-        local openedBefore = string.sub(line, 1, column - triggerLen)
-        if openedBefore:find(pattern.trigger, 1, true) then
-            return "close"
+
+    local beforeTrigger = runeSub(chars, 1, column - triggerLen)
+
+    if pattern.parityCheck then
+        -- Count how many times this symmetric delimiter appeared earlier on the line.
+        -- Even count (0, 2, 4...) => opening a new pair (expand).
+        -- Odd count (1, 3, 5...)  => closing an already-open pair (do not expand).
+        local count = countOccurrences(beforeTrigger, pattern.trigger)
+        if (count % 2) == 1 then
+            return true
         end
     end
+
     if pattern.requireLineStart then
-        local beforeTrigger = string.sub(line, 1, column - triggerLen)
         if beforeTrigger ~= "" and beforeTrigger:match("%S") then
             return true
         end
     end
-    -- A backtick must only be paired when it really opens inline code: not when the
-    -- line holds nothing but backticks (that is a code fence, and pairing would stop
-    -- the run from ever reaching three) and not directly behind a word (that is the
-    -- closing backtick the user is typing).
+
     if pattern.onlyInlineContext then
-        local beforeTrigger = string.sub(line, 1, column - triggerLen)
         if beforeTrigger:match("^%s*`*$") then
             return true
         end
-        local prevChar = string.sub(line, column - triggerLen, column - triggerLen)
-        if prevChar:match("%w") then
+        local prevChar = runeSub(chars, column - triggerLen, column - triggerLen)
+        if prevChar:match("[%w]") or (#prevChar > 1) then
+            return true
+        end
+        local count = countOccurrences(beforeTrigger, "`")
+        if (count % 2) == 1 then
             return true
         end
     end
+
     return false
 end
 
--- Returns the number of consecutive backticks directly left of the cursor, which is
--- the run of backticks the user actually typed.
-local function backtickRun(bp)
-    local cursor = bp.Cursor
-    local line = bp.Buf:Line(cursor.Y)
+local function backtickRun(chars, column)
     local run = 0
-    for i = cursor.X, 1, -1 do
-        if string.sub(line, i, i) ~= "`" then
+    for i = column, 1, -1 do
+        if chars[i] ~= "`" then
             break
         end
         run = run + 1
@@ -206,36 +240,38 @@ local function detectPattern(bp)
     else
         return nil
     end
+
     local cursor = bp.Cursor
-    local line = bp.Buf:Line(cursor.Y)
     local column = cursor.X
     if column == 0 then
         return nil
     end
-    -- Three or more backticks open a code fence. The whole run is matched and
-    -- replaced, otherwise the closing backtick of an inline code pair would be
-    -- left in front of the fence.
+
+    local chars = utf8Chars(bp.Buf:Line(cursor.Y))
+
     if getOption("enableCodeBlocks") then
-        local run = backtickRun(bp)
+        local run = backtickRun(chars, column)
         if run >= 3 then
-            return fencePattern, run
+            local beforeRun = runeSub(chars, 1, column - run)
+            if beforeRun:match("^%s*$") then
+                return fencePattern, run
+            end
         end
     end
+
     for _, pattern in ipairs(activePatterns) do
         if not pattern.option or getOption(pattern.option) then
             local triggerLen = #pattern.trigger
             if column >= triggerLen then
                 local startPos = column - triggerLen + 1
-                if startPos >= 1 then
-                    local snippet = string.sub(line, startPos, column)
-                    if snippet == pattern.trigger then
-                        local skip = shouldSkipCompletion(bp, pattern, triggerLen)
-                        if skip == "close" then
-                            return pattern, triggerLen, "close"
-                        end
-                        if not skip then
-                            return pattern, triggerLen
-                        end
+                local snippet = runeSub(chars, startPos, column)
+                if snippet == pattern.trigger then
+                    local skip = shouldSkipCompletion(chars, column, pattern, triggerLen)
+                    if skip == "close" then
+                        return pattern, triggerLen, "close"
+                    end
+                    if not skip then
+                        return pattern, triggerLen
                     end
                 end
             end
@@ -255,24 +291,25 @@ local function insertCompletion(bp, pattern, triggerLen)
     end
 end
 
--- The user typed the closing delimiter of a pair this plugin already expanded. The
--- pair is complete, so the typed run is simply removed again and the cursor ends up
--- after the delimiter: "**bold**" stays "**bold**" instead of "**bold****".
-local function closeTrigger(bp, triggerLen)
+-- Remove the duplicate closing delimiter just typed and step cursor past the existing one.
+local function closeTrigger(bp, triggerLen, skipLen)
     for _ = 1, triggerLen do
         bp:Backspace()
     end
+    for _ = 1, (skipLen or triggerLen) do
+        bp.Cursor:Right()
+    end
 end
 
--- onRune runs after the rune has been inserted, so the typed character sits at
--- cursor.X - 1, cursor.X is the character right after it, and cursor.X - 1 is
--- the character before it.
+local function isWordChar(ch)
+    if not ch or ch == "" then return false end
+    return ch:match("%w") ~= nil or #ch > 1
+end
+
 local function handleAutoPair(bp, rune)
     if not getOption("enableAutoPairs") then
         return
     end
-    -- Micro hands the rune to Lua as a one character string; older versions pass
-    -- a number. Accept both, otherwise the pairing silently never happens.
     local char = rune
     if type(char) == "number" then
         char = string.char(char)
@@ -280,83 +317,103 @@ local function handleAutoPair(bp, rune)
     if type(char) ~= "string" or char == "" then
         return
     end
+
     local cursor = bp.Cursor
-    local line = bp.Buf:Line(cursor.Y)
-    local nextChar = string.sub(line, cursor.X + 1, cursor.X + 1)
-    local prevChar = string.sub(line, cursor.X - 1, cursor.X - 1)
+    local chars = utf8Chars(bp.Buf:Line(cursor.Y))
+    local nextChar = chars[cursor.X + 1] or ""
+    local prevChar = chars[cursor.X - 1] or ""
+
     for _, pair in ipairs(autoPairs) do
-        if char == pair.close then
-            -- The closer already exists further right: drop the typed duplicate
-            -- and step over the existing one.
-            if nextChar == pair.close then
-                bp:Backspace()
-                cursor:Right()
-                return
-            end
-            -- The pair is already complete: step back inside it instead of
-            -- appending a second closer.
-            if prevChar == pair.open then
+        if pair.open == pair.close then
+            -- Symmetric pair (e.g. '"')
+            if char == pair.open then
+                if nextChar == pair.close then
+                    bp:Backspace()
+                    cursor:Right()
+                    return
+                end
+                if isWordChar(prevChar) or prevChar == pair.open or isWordChar(nextChar) then
+                    return
+                end
+                bp.Buf:Insert(cursorLoc(bp), pair.close)
                 cursor:Left()
                 return
             end
-            -- Keep apostrophes and quotes inside a word intact (don't, he's).
-            if prevChar:match("%w") then
+        else
+            -- Asymmetric pair: (), {}, []
+            if char == pair.close then
+                if nextChar == pair.close then
+                    bp:Backspace()
+                    cursor:Right()
+                    return
+                end
                 return
             end
-        end
-        if char == pair.open then
-            -- Do not pair when a word follows, the closer would end up in front
-            -- of it.
-            if nextChar:match("%w") then
+            if char == pair.open then
+                if isWordChar(nextChar) then
+                    return
+                end
+                bp.Buf:Insert(cursorLoc(bp), pair.close)
+                cursor:Left()
                 return
             end
-            -- Do not pair when the closer is already there.
-            if nextChar == pair.close then
-                return
-            end
-            -- An identical opener is already there: step over it.
-            if nextChar == pair.open then
-                cursor:Right()
-                return
-            end
-            bp.Buf:Insert(cursorLoc(bp), pair.close)
-            cursor:Left()
-            return
         end
     end
 end
 
-local function clearListMarker(bp, lineIndex)
-    if not getOption("enableListCleanup") then
-        return
-    end
+local function clearLine(bp, lineIndex)
     local text = bp.Buf:Line(lineIndex)
     if not text or text == "" then
         return
     end
-    bp.Buf:Replace(buffer.Loc(0, lineIndex), buffer.Loc(#text, lineIndex), "")
+    local runeLen = #utf8Chars(text)
+    bp.Buf:Replace(buffer.Loc(0, lineIndex), buffer.Loc(runeLen, lineIndex), "")
 end
 
-local function continueNumberedList(bp, prevLine)
-    local indent, digits = prevLine:match("^(%s*)(%d+)%.")
+local function prefixForAutoIndent(bp, lineIndex, indent)
+    local currLine = bp.Buf:Line(lineIndex) or ""
+    -- Micro's autoindent already copies leading whitespace onto the new line.
+    if currLine:sub(1, #indent) == indent then
+        return ""
+    end
+    return indent
+end
+
+local function continueChecklist(bp, prevLine, lineIndex)
+    local indent, marker = prevLine:match("^(%s*)([-*+])%s+%[[ xX]%]%s+")
+    if not marker then
+        return false
+    end
+    local prefix = prefixForAutoIndent(bp, lineIndex, indent)
+    bp.Buf:Insert(cursorLoc(bp), string.format("%s%s [ ] ", prefix, marker))
+    return true
+end
+
+local function continueNumberedList(bp, prevLine, lineIndex)
+    local indent, digits = prevLine:match("^(%s*)(%d+)%.%s+")
     if not digits then
         return false
     end
     local nextNum = tonumber(digits) + 1
-    bp.Buf:Insert(cursorLoc(bp), string.format("%s%d. ", indent, nextNum))
+    local prefix = prefixForAutoIndent(bp, lineIndex, indent)
+    bp.Buf:Insert(cursorLoc(bp), string.format("%s%d. ", prefix, nextNum))
     return true
 end
 
-local function continueBulletList(bp, prevLine)
+local function continueBulletList(bp, prevLine, lineIndex)
     local indent, marker = prevLine:match("^(%s*)([-*+])%s+")
-    if not marker then
-        indent, marker = prevLine:match("^(%s*)([-*+])%s*$")
-    end
     if not marker then
         return false
     end
-    bp.Buf:Insert(cursorLoc(bp), string.format("%s%s ", indent, marker))
+    local prefix = prefixForAutoIndent(bp, lineIndex, indent)
+    bp.Buf:Insert(cursorLoc(bp), string.format("%s%s ", prefix, marker))
     return true
+end
+
+local function isEmptyListItem(line)
+    return line:match("^%s*[-*+]%s+%[[ xX]?%]%s*$") ~= nil
+        or line:match("^%s*[-*+]%s*$") ~= nil
+        or line:match("^%s*%d+%.%s*$") ~= nil
 end
 
 local function handleListContinuation(bp)
@@ -372,14 +429,24 @@ local function handleListContinuation(bp)
     if not prevLine then
         return
     end
-    if (prevLine:match("^%s*[-*+]%s*$") or prevLine:match("^%s*%d+%.%s*$")) and getOption("enableListCleanup") then
-        clearListMarker(bp, lineIndex - 1)
+    if isEmptyListItem(prevLine) then
+        if getOption("enableListCleanup") then
+            clearLine(bp, lineIndex - 1)
+            local currLine = bp.Buf:Line(lineIndex) or ""
+            if currLine:match("^%s+$") then
+                clearLine(bp, lineIndex)
+                bp.Cursor.X = 0
+            end
+        end
         return
     end
-    if continueNumberedList(bp, prevLine) then
+    if getOption("enableChecklists") and continueChecklist(bp, prevLine, lineIndex) then
         return
     end
-    continueBulletList(bp, prevLine)
+    if continueNumberedList(bp, prevLine, lineIndex) then
+        return
+    end
+    continueBulletList(bp, prevLine, lineIndex)
 end
 
 local function parseBoolean(value)
@@ -435,9 +502,8 @@ local function statusCommand(bp, args)
     micro.InfoBar():Message(table.concat(parts, ", "))
 end
 
--- The link and image snippets expand to "[]()" / "![]()". Typing the closing "]" by
--- hand must not leave a stray bracket, and it should move the cursor to the place
--- the target belongs, so "[", "label", "]" puts the cursor between the parentheses.
+-- When typing "]" inside an image/link snippet ("![alt|]()" or "[text|]()"),
+-- remove the duplicate "]" and jump past "](" so the cursor lands inside "()".
 local function handleSnippetCloser(bp, rune)
     if not getOption("enableFormatting") then
         return false
@@ -446,23 +512,17 @@ local function handleSnippetCloser(bp, rune)
     if type(char) == "number" then
         char = string.char(char)
     end
-    if type(char) ~= "string" then
+    if char ~= "]" then
         return false
     end
     local cursor = bp.Cursor
-    local line = bp.Buf:Line(cursor.Y)
-    local ahead = string.sub(line, cursor.X + 1, cursor.X + 1)
-    if (char == "]" or char == ")") and (ahead == "]" or ahead == ")") then
+    local chars = utf8Chars(bp.Buf:Line(cursor.Y))
+    local ahead1 = chars[cursor.X + 1] or ""
+    local ahead2 = chars[cursor.X + 2] or ""
+    if ahead1 == "]" and ahead2 == "(" then
         bp:Backspace()
-        -- Walk over the closing bracket and the opening parenthesis of the snippet.
-        for _ = 1, 2 do
-            line = bp.Buf:Line(cursor.Y)
-            local next_ = string.sub(line, cursor.X + 1, cursor.X + 1)
-            if next_ ~= "]" and next_ ~= "(" then
-                break
-            end
-            cursor:Right()
-        end
+        cursor:Right()
+        cursor:Right()
         return true
     end
     return false
@@ -476,7 +536,7 @@ function onRune(bp, rune)
     local pattern, triggerLen, action = detectPattern(bp)
     if pattern then
         if action == "close" then
-            closeTrigger(bp, triggerLen)
+            closeTrigger(bp, triggerLen, pattern.skipIfNext and #pattern.skipIfNext or triggerLen)
         else
             insertCompletion(bp, pattern, triggerLen)
         end

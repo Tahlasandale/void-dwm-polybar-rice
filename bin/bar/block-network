@@ -20,6 +20,21 @@ menu_input() {
 connect_known() {
     NAME=$1
     [ -n "$NAME" ] || return 1
+
+    if [ "$NAME" = "eduroam" ] && [ -x /usr/local/bin/eduroam-wext ]; then
+        if sudo -n /usr/local/bin/eduroam-wext up >/dev/null 2>&1; then
+            notify "Connecté à eduroam"
+            return 0
+        fi
+        notify "Échec : eduroam"
+        return 1
+    fi
+
+    if [ -f /run/eduroam-wpa.pid ] && [ -x /usr/local/bin/eduroam-wext ]; then
+        sudo -n /usr/local/bin/eduroam-wext down >/dev/null 2>&1 || true
+        sleep 1
+    fi
+
     EAP=$(nmcli -g 802-1x.eap con show "$NAME" 2>/dev/null)
     KEY=$(nmcli -g 802-11-wireless-security.key-mgmt con show "$NAME" 2>/dev/null)
 
@@ -55,6 +70,10 @@ connect_new() {
     SSID=$1
     SEC=$2
     [ -n "$SSID" ] || return 1
+    if [ -f /run/eduroam-wpa.pid ] && [ -x /usr/local/bin/eduroam-wext ]; then
+        sudo -n /usr/local/bin/eduroam-wext down >/dev/null 2>&1 || true
+        sleep 1
+    fi
     if [ -z "$SEC" ] || [ "$SEC" = "--" ]; then
         if nmcli dev wifi connect "$SSID" >/dev/null 2>&1; then
             notify "Connecté à $SSID"
@@ -109,7 +128,7 @@ if [ "$IS_WIRELESS" -eq 1 ]; then
     SSID=$(nmcli -t -f DEVICE,TYPE,STATE,CONNECTION dev 2>/dev/null | awk -F: -v d="$DEV" '$1==d && $2=="wifi" && $3=="connected" {print $4; exit}')
     [ -z "$SSID" ] && SSID=$(iw dev "$DEV" link 2>/dev/null | awk '/SSID:/ {print $2; exit}')
     [ -z "$SSID" ] && SSID=$(nmcli -t -f active,ssid dev wifi 2>/dev/null | awk -F: '$1=="yes" {print $2; exit}')
-    SHORT_SSID=$(printf '%s' "${SSID:-Connecté}" | cut -c1-18)
+    SHORT_SSID=$(printf '%s' "${SSID:-Connecté}" | cut -c1-15)
     printf '%%{F#89b4fa}%%{T6}󰖩%%{T-}%%{F-} %s\n' "$SHORT_SSID"
 else
     printf '%%{F#89b4fa}%%{T6}󰈀%%{T-}%%{F-} %s\n' "$DEV"

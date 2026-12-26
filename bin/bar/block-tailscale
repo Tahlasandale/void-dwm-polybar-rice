@@ -16,7 +16,7 @@ case "${BLOCK_BUTTON:-0}" in
             tailscale down >/dev/null 2>&1
             notify-send -u low -t 2500 "Tailscale" "Désactivé" >/dev/null 2>&1 &
         else
-            OUT=$(tailscale up 2>&1)
+            OUT=$(tailscale up --accept-dns=false 2>&1)
             URL=$(printf '%s\n' "$OUT" | grep -oE 'https://[^ ]+' | head -1)
             if [ -n "$URL" ]; then
                 printf '%s' "$URL" | xclip -selection clipboard 2>/dev/null || true

@@ -243,7 +243,6 @@ settings = {
         yaml       = { languageServer.yamlLs },
         shell      = { languageServer.bashLs },
         dockerfile = { languageServer.dockerfileLs },
-        markdown   = { languageServer.marksman },
         python     = { languageServer.pyright },
         c          = { languageServer.clangd },
         ["c++"]    = { languageServer.clangd },

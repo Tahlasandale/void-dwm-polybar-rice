@@ -22,7 +22,7 @@ if clipmenu -c -i -p "📋 Presse-papier:" \
         xdotool windowactivate "$ACTIVE_WIN" 2>/dev/null || true
         sleep 0.05
         WIN_CLASS=$(xprop -id "$ACTIVE_WIN" WM_CLASS 2>/dev/null || true)
-        if echo "$WIN_CLASS" | grep -qiE "alacritty|terminal|xterm"; then
+        if echo "$WIN_CLASS" | grep -qiE "kitty|alacritty|terminal|xterm"; then
             xdotool key --clearmodifiers ctrl+shift+v 2>/dev/null || true
         else
             xdotool key --clearmodifiers ctrl+v 2>/dev/null || true

@@ -6,7 +6,7 @@ setxkbmap -layout fr -variant mac 2>/dev/null || setxkbmap fr 2>/dev/null || tru
 # Variables de session standard
 export XDG_CURRENT_DESKTOP=dwm
 export XDG_SESSION_TYPE=x11
-export TERMINAL=alacritty
+export TERMINAL=kitty
 export BROWSER=firefox
 export EDITOR=micro
 export PATH="$HOME/.local/bin:$HOME/.local/bin/bar:$HOME/.opencode/bin:$PATH"

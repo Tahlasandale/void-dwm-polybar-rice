@@ -14,7 +14,7 @@ case "${BLOCK_BUTTON:-0}" in
         if command -v blueman-manager >/dev/null 2>&1; then
             blueman-manager &
         else
-            alacritty -T "Bluetooth Manager" -e bluetoothctl &
+            kitty -T "Bluetooth Manager" bluetoothctl &
         fi
         ;;
 esac

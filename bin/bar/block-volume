@@ -31,7 +31,7 @@ case "${BLOCK_BUTTON:-${BUTTON:-0}}" in
         fi
         ;;
     3) # Clic droit = mixeur graphique / ncurses
-        alacritty -T "Mixeur Audio" -e alsamixer &
+        kitty -T "Mixeur Audio" alsamixer &
         ;;
 esac
 

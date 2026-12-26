@@ -66,12 +66,12 @@ static const Layout layouts[] = {
 /* commands */
 static char dmenumon[8] = "0";
 static const char *dmenucmd[]      = { "dmenu-drun", NULL };
-static const char *termcmd[]       = { "alacritty", NULL };
-static const char *stcmd[]         = { "alacritty", NULL };
+static const char *termcmd[]       = { "kitty", "-1", NULL };
+static const char *stcmd[]         = { "kitty", "-1", NULL };
 static const char *lockcmd[]       = { "lock.sh", NULL };
 static const char *bartogglecmd[]  = { "toggle-bars.sh", NULL };
 static const char *wallcmd[]       = { "next-wallpaper.sh", NULL };
-static const char *opencmd[]       = { "alacritty", "-e", "/home/bison/.local/bin/cdd-opencode.sh", NULL };
+static const char *opencmd[]       = { "kitty", "-1", "/home/bison/.local/bin/cdd-opencode.sh", NULL };
 static const char *volupcmd[]      = { "wpctl", "set-volume", "-l", "1.0", "@DEFAULT_AUDIO_SINK@", "5%+", NULL };
 static const char *voldowncmd[]    = { "wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "5%-", NULL };
 static const char *volmutecmd[]    = { "wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "toggle", NULL };

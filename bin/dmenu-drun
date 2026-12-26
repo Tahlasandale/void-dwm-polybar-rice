@@ -47,7 +47,7 @@ for pattern in search_dirs:
             pass
 
 # 3. Tri avec priorité aux applications clés
-priority_apps = ["Firefox", "Devin", "Alacritty", "Obsidian", "LocalSend", "Yazi", "Micro", "htop", "btop", "nmtui", "alsamixer"]
+priority_apps = ["Firefox", "Devin", "Kitty", "Alacritty", "Obsidian", "LocalSend", "Yazi", "Micro", "htop", "btop", "nmtui", "alsamixer"]
 sorted_names = []
 for p in priority_apps:
     for k in list(apps.keys()):

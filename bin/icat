@@ -1,17 +1,25 @@
 #!/bin/sh
-# icat — Affichage d'images dans le terminal via chafa (TrueColor 24-bit)
+# icat — Affichage d'images dans le terminal (kitten icat natif sous Kitty, fallback chafa)
 
 if [ $# -eq 0 ]; then
     echo "Usage: icat <image1> [image2...]"
     exit 1
 fi
 
+show_img() {
+    if [ -n "${KITTY_WINDOW_ID:-}" ] && command -v kitten >/dev/null 2>&1; then
+        kitten icat --align=center "$1"
+    else
+        chafa --symbols=half --colors=full --align=center "$1"
+    fi
+}
+
 for img in "$@"; do
     if [ -f "$img" ]; then
-        chafa --symbols=half --colors=full --align=center "$img"
+        show_img "$img"
     elif [ -d "$img" ]; then
         for subimg in "$img"/*.png "$img"/*.jpg "$img"/*.jpeg "$img"/*.webp "$img"/*.gif; do
-            [ -f "$subimg" ] && chafa --symbols=half --colors=full --align=center "$subimg"
+            [ -f "$subimg" ] && show_img "$subimg"
         done
     else
         echo "icat: '$img': fichier introuvable" >&2

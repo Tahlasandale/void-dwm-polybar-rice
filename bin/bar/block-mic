@@ -59,7 +59,7 @@ case "${BLOCK_BUTTON:-${BUTTON:-0}}" in
         fi
         ;;
     3) # Clic droit = mixeur
-        alacritty -T "Mixeur Micro" -e alsamixer &
+        kitty -T "Mixeur Micro" alsamixer &
         ;;
 esac
 

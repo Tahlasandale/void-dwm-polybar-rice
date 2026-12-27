@@ -1,0 +1,10 @@
+# Configuration Chawan (coherent avec Kitty)
+
+[buffer]
+images = true
+styling = true
+cookie = "save"
+
+[display]
+color-mode = "auto"
+image-mode = "auto"

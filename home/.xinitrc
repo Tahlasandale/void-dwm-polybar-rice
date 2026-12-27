@@ -59,6 +59,6 @@ fi
 
 # Lancement de dwm dans une session D-Bus
 libinput-gestures &
-clipmenud &
+greenclip daemon &
 sxhkd &
 exec dbus-run-session sh -c 'dbus-update-activation-environment --all; dunst & battery-notify.sh & captive-portal-watch.sh & exec dwm'

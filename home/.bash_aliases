@@ -48,13 +48,13 @@ docker() {
     command docker "$@"
 }
 
-# --- Recherche DuckDuckGo dans w3m ---
+# --- Recherche DuckDuckGo dans chawan ---
 wwww() {
     if [ -z "$1" ]; then
-        w3m "https://lite.duckduckgo.com"
+        cha "https://lite.duckduckgo.com"
     else
         local query="${*// /+}"
-        w3m "https://lite.duckduckgo.com/lite/?q=${query}"
+        cha "https://lite.duckduckgo.com/lite/?q=${query}"
     fi
 }
 

@@ -58,3 +58,8 @@ wwww() {
     fi
 }
 
+# --- Ouvrir un PDF avec Zathura en arriere-plan (silencieux) ---
+z() {
+    zathura --fork "$@" >/dev/null 2>&1
+}
+

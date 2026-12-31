@@ -1,0 +1,2 @@
+# Autorise le groupe wheel à mettre en veille, redémarrer et éteindre sans mot de passe
+%wheel ALL=(root) NOPASSWD: /usr/bin/zzz, /usr/bin/ZZZ, /usr/bin/reboot, /usr/bin/poweroff

@@ -96,4 +96,9 @@ link_root "$ROOT/system/99-zram.conf" /etc/sysctl.d/99-zram.conf
 link_root "$ROOT/system/00-macbook-aspm.conf" /etc/tlp.d/00-macbook-aspm.conf
 link_root "$ROOT/system/zzz.d/40-lock.sh" /etc/zzz.d/suspend/40-lock.sh
 
+if [ -f "$ROOT/system/sudoers-power" ] && sudo visudo -cf "$ROOT/system/sudoers-power" >/dev/null 2>&1; then
+    sudo install -m 0440 -o root -g root "$ROOT/system/sudoers-power" /etc/sudoers.d/power
+    echo "INSTALL ROOT /etc/sudoers.d/power"
+fi
+
 echo "Terminé. Sauvegardes (si --force) : $BACKUP"

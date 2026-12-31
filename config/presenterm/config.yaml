@@ -1,0 +1,15 @@
+# ~/.config/presenterm/config.yaml — Configuration Catppuccin Mocha pour Kitty
+defaults:
+  theme: catppuccin-mocha
+  image_protocol: auto
+  terminal_font_size: 16
+
+options:
+  # Découpe automatiquement les slides aux titres H1/H2 si souhaité (false = séparateur ---)
+  implicit_slide_ends: false
+  end_slide_shorthand: true
+  incremental_lists: false
+
+snippet:
+  exec:
+    enable: true
